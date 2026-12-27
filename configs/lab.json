@@ -1,0 +1,21 @@
+{
+  "seed": 137,
+  "tokenizer": "nfkc-casefold-model-v1",
+  "local": {"fit": 2000, "dev": 400, "test": 500},
+  "dense": {
+    "repo": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "sha256": "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452",
+    "tokenizer_sha256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+    "limit": 256
+  },
+  "cross": {
+    "repo": "cross-encoder/ms-marco-MiniLM-L6-v2",
+    "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+    "sha256": "5d3e70fd0c9ff14b9b5169a51e957b7a9c74897afd0a35ce4bd318150c1d4d4a",
+    "tokenizer_sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+    "limit": 512
+  },
+  "amazon": "7916cdf6ab75a462e77f20ab40428a10923998d5",
+  "tasksource": "8113b17a5d4099e20243282c926f1bc1a08a4d13"
+}

@@ -1,0 +1,24 @@
+[project]
+name = "searchrank"
+version = "0.1.0"
+description = "Offline ESCI search and ranking experiments"
+requires-python = ">=3.12"
+dependencies = [
+  "duckdb", "pyarrow", "numpy", "scipy", "scikit-learn", "lightgbm", "psutil",
+  "snowballstemmer", "fastapi", "uvicorn", "streamlit", "httpx"
+]
+
+[project.optional-dependencies]
+dense = ["faiss-cpu", "onnxruntime", "tokenizers"]
+dev = ["pytest", "ruff"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["I", "B", "UP"]
+ignore = ["C408"]
