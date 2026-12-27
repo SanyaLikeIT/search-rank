@@ -1,0 +1,9 @@
+**
+!src/
+!src/searchrank/
+!src/searchrank/*.py
+!app/
+!app/lab.py
+!configs/
+!configs/lab.json
+!requirements-cpu.lock
