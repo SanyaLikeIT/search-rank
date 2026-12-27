@@ -1,0 +1,230 @@
+"""Separate full judged scoring from unconstrained candidate generation."""
+
+import importlib.metadata
+import resource
+import time
+from collections import defaultdict
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+
+from .common import CFG, SEED, atomic, digest, doctor, read, revision, save
+from .engine import Engine, Pool, elapsed
+from .features import NAMES, rank
+from .metrics import aggregate, bootstrap, judged, retrieval
+from .text import tokens
+from .train import Group, groups
+
+
+def orders(engine: Engine, pool: Pool, catalog: bool) -> dict[str, list[int]]:
+    scores = pool.simple(engine.params["alpha"])
+    scores["ranker"] = engine.predict(pool.x)
+    result = {name: rank(pool.ids, v) for name, v in scores.items()}
+    if catalog:
+        result.update(pool.lists)
+        lexical = set(pool.lists["bm25"]) | set(pool.lists["tfidf"])
+        result["phrase"] = [i for i in result["phrase"] if i in lexical]
+    return result
+
+
+def compact(engine: Engine, g: Group, order: list[int]) -> list[dict]:
+    return [
+        dict(
+            pid=engine.items[i]["pid"],
+            title=engine.items[i]["title"][:125],
+            grade=g.labels.get(i, "?"),
+        )
+        for i in order[:10]
+    ]
+
+
+def compare(engine: Engine, queries: list[Group], primary: str, cross_ids: set[str]) -> tuple:
+    track_a, track_b, sub_a, sub_b = [defaultdict(list) for _ in range(4)]
+    pairs = []
+    for group in queries:
+        text = group.query
+        # The catalog pass has no access to the judged IDs or labels.
+        pool = engine.pool(text)
+        b = orders(engine, pool, True)
+        judged_pool = engine.pool(text, group.ids)
+        a = orders(engine, judged_pool, False)
+        if group.qid in cross_ids:
+            a["cascade"] = engine.rerank(text, a["ranker"])[0]
+            b["cascade"] = engine.rerank(text, b["ranker"])[0]
+        for name, ids in a.items():
+            row = judged(ids, group.labels)
+            if name != "cascade":
+                track_a[name].append(row)
+            if group.qid in cross_ids:
+                sub_a[name].append(row)
+        for name, ids in b.items():
+            row = retrieval(ids, group.labels, pool.ids.tolist())
+            if name != "cascade":
+                track_b[name].append(row)
+            if group.qid in cross_ids:
+                sub_b[name].append(row)
+        base = track_a[primary][-1]["ndcg10"]
+        learned = track_a["ranker"][-1]["ndcg10"]
+        words = tokens(text)
+        pairs.append(
+            dict(
+                qid=group.qid,
+                query=text,
+                baseline=base,
+                ranker=learned,
+                delta=learned - base if base is not None else None,
+                short=len(words) <= 2,
+                long=len(words) >= 5,
+                numeric=any(c.isdigit() for c in text),
+                brand=bool(judged_pool.x[:, NAMES.index("brand")].any()),
+                before=compact(engine, group, a[primary]),
+                after=compact(engine, group, a["ranker"]),
+            )
+        )
+    tracks = [
+        {name: aggregate(rows) for name, rows in t.items()}
+        for t in (track_a, track_b, sub_a, sub_b)
+    ]
+    return *tracks, pairs
+
+
+def distribution(values: list[float]) -> dict:
+    return dict(
+        zip(["p50", "p95", "p99"], np.percentile(values, [50, 95, 99]).tolist(), strict=True)
+    )
+
+
+def profile(engine: Engine, mix: list[Group], samples: int) -> dict:
+    results = {}
+    for method in engine.methods:
+        for i in range(2):
+            engine.search(mix[i % len(mix)].query, method=method)
+        timings = defaultdict(list)
+        start = time.perf_counter()
+        for i in range(samples):
+            response = engine.search(mix[i % len(mix)].query, method=method)
+            for name, value in response["timings"].items():
+                timings[name].append(value)
+        seconds = time.perf_counter() - start
+        results[method] = dict(
+            samples=samples,
+            warmups=2,
+            qps=samples / seconds,
+            stages_ms={name: distribution(v) for name, v in timings.items()},
+        )
+    return results
+
+
+def pareto(path: Path, quality: dict, latency: dict) -> None:
+    points = sorted(
+        (latency[name]["stages_ms"]["total_ms"]["p50"], metrics["known_recall10"], name)
+        for name, metrics in quality.items()
+        if metrics["known_recall10"] is not None
+    )
+    if not points:
+        return
+    lines = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="850" height="440" viewBox="0 0 850 440">',
+        '<rect width="100%" height="100%" fill="#f3f6f7"/>',
+        '<g font-family="sans-serif" font-size="15" fill="#16293a">',
+        '<text x="50" y="30">Known Exact recall @10 vs warm search p50 (ms) · green = Pareto frontier</text>',
+        '<path d="M75 60 V365 H545" stroke="#718494" fill="none"/>',
+    ]
+    xmax = max(x for x, _, _ in points) or 1
+    for j in range(6):
+        lines.append(
+            f'<text x="30" y="{370 - j * 60}">{j / 5:.1f}</text><text x="{69 + j * 90}" y="390">{xmax * j / 5:.1f}</text>'
+        )
+    for i, (ms, score, name) in enumerate(points):
+        color = (
+            "#008568"
+            if not any(x <= ms and y >= score and (x < ms or y > score) for x, y, _ in points)
+            else "#b05644"
+        )
+        lines.append(
+            f'<circle cx="{75 + 450 * ms / xmax}" cy="{365 - 300 * score}" r="6" fill="{color}"/><text x="565" y="{80 + 34 * i}" fill="{color}">{name} · {ms:.2f} ms · {score:.4f}</text>'
+        )
+    lines.append("</g></svg>")
+    with atomic(path) as tmp:
+        tmp.write_text("\n".join(lines))
+
+
+def benchmark(root: Path, part: str = "test", samples: int = 40, cross_count: int = 0) -> dict:
+    start = time.perf_counter()
+    hardware = doctor()
+    decision = read(root / "decision.json")
+    load = time.perf_counter()
+    engine = Engine(root, cross=cross_count > 0)
+    cold = elapsed(load)
+    queries = sorted(groups(root, part), key=lambda q: digest([SEED, "evaluation", q.qid]))
+    mix = queries[: min(len(queries), cross_count or samples)]
+    if not mix:
+        raise ValueError("Empty evaluation split")
+    run = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    folder = root / "runs" / run
+    cross_ids = {q.qid for q in queries[:cross_count]}
+    save(
+        folder / "frozen.json",
+        dict(
+            decision=decision,
+            part=part,
+            query_ids=[q.qid for q in queries],
+            cross_ids=sorted(cross_ids),
+            mix=[q.qid for q in mix],
+        ),
+    )
+    first = engine.search(mix[0].query, method="ranker")["timings"]
+    latency = profile(engine, mix, samples)
+    a, b, sub_a, sub_b, pairs = compare(engine, queries, decision["primary"], cross_ids)
+    valid = sorted([p for p in pairs if p["delta"] is not None], key=lambda p: p["delta"])
+    wins = [p for p in reversed(valid) if p["delta"] > 0]
+    losses = [p for p in valid if p["delta"] < 0]
+    save(folder / "per_query.json", pairs)
+    save(folder / "examples.json", dict(wins=wins[:5], losses=losses[:5]))
+    pareto(folder / "pareto.svg", sub_b or b, latency)
+    metrics = dict(
+        run=run,
+        profile=engine.meta["profile"],
+        source=engine.meta["source"],
+        part=part,
+        seed=SEED,
+        catalog=engine.meta["catalog"],
+        split_hash=engine.meta["split_hash"],
+        config=CFG,
+        decision=decision,
+        software={
+            k: importlib.metadata.version(k)
+            for k in (
+                "numpy",
+                "duckdb",
+                "pyarrow",
+                "lightgbm",
+                "scikit-learn",
+                *(["onnxruntime", "tokenizers"] if engine.encoder or engine.cross else []),
+            )
+        },
+        hardware=hardware,
+        code=revision("benchmark", "engine", "features", "train", "metrics"),
+        judged=a,
+        retrieval=b,
+        cascade_judged=sub_a,
+        cascade_retrieval=sub_b,
+        paired=bootstrap([p["delta"] for p in valid]),
+        wins=len(wins),
+        losses=len(losses),
+        slices={
+            key: bootstrap([p["delta"] for p in valid if p[key]])
+            for key in ["short", "numeric", "brand", "long"]
+        },
+        cold_load_ms=cold,
+        first_ranker_ms=first,
+        latency=latency,
+        cache="loaded index, no query cache, OS page cache uncontrolled",
+        disk_bytes=sum(p.stat().st_size for p in root.rglob("*") if p.is_file()),
+        peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+        elapsed_s=time.perf_counter() - start,
+    )
+    save(folder / "metrics.json", metrics)
+    save(root / "latest.json", dict(run=run, key=engine.key))
+    return metrics

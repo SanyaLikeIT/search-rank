@@ -4,6 +4,7 @@ import math
 from array import array
 from collections import Counter, defaultdict
 from difflib import get_close_matches
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -49,12 +50,12 @@ class Index:
     def tokenize(text: str, stemmer) -> list[str]:
         words = tokens(text)
         if stemmer:
-            return [stemmer.stemWord(t) if t.isalpha() else t for t in words]
+            return [stemmer(t) if t.isalpha() else t for t in words]
         return words
 
     @classmethod
     def build(cls, products: list[dict], stem: bool = False):
-        stemmer = snowballstemmer.stemmer("english") if stem else None
+        stemmer = lru_cache(100000)(snowballstemmer.stemmer("english").stemWord) if stem else None
         vocab = {}
         offsets = array("i", [0])
         indices = array("i")
@@ -99,7 +100,9 @@ class Index:
         b: float = 0.75,
         explain: bool = False,
     ) -> tuple[np.ndarray, np.ndarray, list]:
-        words = self.tokenize(query, snowballstemmer.stemmer("english") if self.stem else None)
+        words = self.tokenize(
+            query, snowballstemmer.stemmer("english").stemWord if self.stem else None
+        )
         length = self.n if ids is None else len(ids)
         bm = np.zeros(length)
         cosine = np.zeros(length)
