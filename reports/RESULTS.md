@@ -1,4 +1,6 @@
-# Local ESCI experiment
+# Historical local ESCI experiment
+
+This report predates serving fingerprints. See the [repeat evaluation](../docs/EXPERIMENTS.md) for the current model comparison.
 
 Run `20261227T131439529541Z` used seed 137 and the [pinned Amazon release](../DATA_CARD.md). [Metrics](local-test.json) contain the frozen decision, software, hardware, hashes, sample counts, timings and denominators. [The manifest](local-manifest.json) contains data audits. The local folder `artifacts/local/runs/<run>/` holds frozen.json, per_query.json and examples.json. These contain dataset-derived material and stay local.
 

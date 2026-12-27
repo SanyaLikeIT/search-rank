@@ -110,3 +110,12 @@ def test_streamlit(lab, monkeypatch):
     assert not app.exception
     app.text_input[0].input("").run()
     assert app.warning
+
+
+def test_changed_params_invalidate_latest(lab):
+    from searchrank.common import save
+
+    decision = read(lab / "decision.json")
+    decision["params"]["b"] = 0.01
+    save(lab / "decision.json", decision)
+    assert read(lab / "latest.json")["key"] != Engine(lab).key

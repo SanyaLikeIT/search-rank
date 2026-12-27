@@ -1,0 +1,117 @@
+{
+  "uid": "searchrank",
+  "title": "SearchRank · local search",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requests / s",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "searchrank",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(lab_requests_total[1m]))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Latency p95 · seconds",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "searchrank",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by (le)(rate(lab_seconds_bucket[1m])))"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Errors / s",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "searchrank",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(lab_requests_total{status=\"error\"}[1m]))"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Empty fraction",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "searchrank",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(lab_requests_total{status=\"empty\"}[1m])) / sum(rate(lab_requests_total[1m]))"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Cache hit fraction",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "searchrank",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(lab_requests_total{cache=\"hit\"}[1m])) / sum(rate(lab_requests_total{cache!=\"off\"}[1m]))"
+        }
+      ]
+    }
+  ]
+}

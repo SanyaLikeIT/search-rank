@@ -1,0 +1,122 @@
+name: searchrank
+x-default: &default
+  restart: unless-stopped
+  cpus: 2
+x-probe: &probe
+  interval: 10s
+  timeout: 5s
+  retries: 12
+services:
+  api:
+    <<: *default
+    profiles: [search, monitoring]
+    build: .
+    init: true
+    mem_limit: 3g
+    command: ["python","-m","searchrank","serve","--container","--profile","${SEARCHRANK_PROFILE:-fixture}","--cross","${SEARCHRANK_CROSS:-0}"]
+    environment:
+      SEARCHRANK_REDIS: redis://redis:6379
+      SEARCHRANK_METRICS: "1"
+      SEARCHRANK_EVENTS: "${SEARCHRANK_EVENTS:-0}"
+      SEARCHRANK_PG: postgresql://lab@postgres:5432/lab
+      SEARCHRANK_CLICKHOUSE: http://clickhouse:8123
+      SEARCHRANK_ELASTIC: http://elastic:9200
+    volumes: ["./artifacts:/lab/artifacts:ro","./models:/lab/models:ro"]
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD","python","-c","import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"]
+  redis:
+    <<: *default
+    profiles: [search]
+    image: redis:7.2.7-alpine
+    mem_limit: 256m
+    command: ["redis-server","--maxmemory","160mb","--maxmemory-policy","allkeys-lru","--appendonly","yes"]
+    volumes: ["cache:/data"]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD","redis-cli","ping"]
+  elastic:
+    <<: *default
+    profiles: [search]
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.3
+    mem_limit: 1600m
+    ports: ["127.0.0.1:9200:9200"]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      ingest.geoip.downloader.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    volumes: ["index:/usr/share/elasticsearch/data"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD","curl","-fsS","http://127.0.0.1:9200/_cluster/health"]
+  postgres:
+    <<: *default
+    profiles: [analytics]
+    image: postgres:16.8-alpine
+    mem_limit: 384m
+    environment:
+      POSTGRES_USER: lab
+      POSTGRES_DB: lab
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes: ["registry:/var/lib/postgresql/data"]
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD","pg_isready","-U","lab"]
+  clickhouse:
+    <<: *default
+    profiles: [analytics]
+    image: clickhouse/clickhouse-server:24.8.14.39
+    mem_limit: 1600m
+    environment:
+      CLICKHOUSE_SKIP_USER_SETUP: "1"
+    volumes: ["events:/var/lib/clickhouse"]
+    ports: ["127.0.0.1:8123:8123"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD","clickhouse-client","-q","SELECT 1"]
+  mlflow:
+    <<: *default
+    profiles: [analytics]
+    image: ghcr.io/mlflow/mlflow:v3.19.0
+    mem_limit: 1200m
+    command: ["mlflow","server","--host","0.0.0.0","--workers","1","--backend-store-uri","sqlite:////store/mlflow.db","--artifacts-destination","/store/artifacts"]
+    environment:
+      MLFLOW_ENABLE_TELEMETRY: "false"
+    ports: ["127.0.0.1:5000:5000"]
+    volumes: ["experiments:/store"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD","python","-c","import urllib.request as u; u.urlopen('http://127.0.0.1:5000/health')"]
+  prometheus:
+    <<: *default
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    mem_limit: 620m
+    ports: ["127.0.0.1:9090:9090"]
+    volumes: ["./configs/prometheus.yml:/etc/prometheus/prometheus.yml:ro","metrics:/prometheus"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD","wget","-qO-","http://127.0.0.1:9090/-/ready"]
+  grafana:
+    <<: *default
+    profiles: [monitoring]
+    image: grafana/grafana:12.1.1
+    mem_limit: 640m
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["grafana:/var/lib/grafana","./configs/grafana/provisioning:/etc/grafana/provisioning:ro"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD","wget","-qO-","http://127.0.0.1:3000/api/health"]
+volumes:
+  cache:
+  index:
+  registry:
+  events:
+  experiments:
+  metrics:
+  grafana:

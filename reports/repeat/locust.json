@@ -1,0 +1,43 @@
+{
+  "profile": "local",
+  "duration_s": 6,
+  "locust": "2.48.0",
+  "results": [
+    {
+      "cache": false,
+      "clients": 1,
+      "requests": 112,
+      "errors": 0,
+      "p50_ms": 2.0,
+      "p95_ms": 3.0,
+      "rps": 19.108437141992933
+    },
+    {
+      "cache": false,
+      "clients": 4,
+      "requests": 430,
+      "errors": 0,
+      "p50_ms": 4.0,
+      "p95_ms": 6.0,
+      "rps": 73.2155681758027
+    },
+    {
+      "cache": true,
+      "clients": 1,
+      "requests": 113,
+      "errors": 0,
+      "p50_ms": 2.0,
+      "p95_ms": 3.0,
+      "rps": 19.281880389176727
+    },
+    {
+      "cache": true,
+      "clients": 4,
+      "requests": 437,
+      "errors": 0,
+      "p50_ms": 3.0,
+      "p95_ms": 5.0,
+      "rps": 74.75290060867646
+    }
+  ]
+}

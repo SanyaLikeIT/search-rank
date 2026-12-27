@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="930" height="496" viewBox="0 0 930 496">
+<title>Known Exact recall at ten by median search latency</title>
+<rect width="100%" height="100%" fill="#f3f6f7"/>
+<g font-family="sans-serif" font-size="15" fill="#16293a">
+<text x="35" y="34" font-size="21" font-weight="bold">Known Exact recall @10</text>
+<text x="35" y="60">Catalog retrieval · 20 queries · frontier in green</text>
+<text x="252" y="440">Warm p50 in ms · log scale</text>
+<path d="M80 380 H580 M80 90 V380" stroke="#d7dee2"/><text x="24" y="385">0.316</text><text text-anchor="middle" x="80" y="407">0.56</text>
+<path d="M80 322 H580 M180 90 V380" stroke="#d7dee2"/><text x="24" y="327">0.374</text><text text-anchor="middle" x="180" y="407">1.97</text>
+<path d="M80 264 H580 M280 90 V380" stroke="#d7dee2"/><text x="24" y="269">0.432</text><text text-anchor="middle" x="280" y="407">6.90</text>
+<path d="M80 206 H580 M380 90 V380" stroke="#d7dee2"/><text x="24" y="211">0.490</text><text text-anchor="middle" x="380" y="407">24.21</text>
+<path d="M80 148 H580 M480 90 V380" stroke="#d7dee2"/><text x="24" y="153">0.549</text><text text-anchor="middle" x="480" y="407">85.00</text>
+<path d="M80 90 H580 M580 90 V380" stroke="#d7dee2"/><text x="24" y="95">0.607</text><text text-anchor="middle" x="580" y="407">298.36</text>
+<circle cx="94.67" cy="345.16" r="6" fill="#007157"><title>tfidf</title></circle><text x="620" y="108" fill="#007157">tfidf · 0.673 ms · 0.3505</text>
+<circle cx="100.71" cy="259.55" r="6" fill="#007157"><title>bm25</title></circle><text x="620" y="144" fill="#007157">bm25 · 0.726 ms · 0.4365</text>
+<circle cx="187.70" cy="259.55" r="6" fill="#964333"><title>phrase</title></circle><text x="620" y="180" fill="#964333">phrase · 2.165 ms · 0.4365</text>
+<circle cx="240.52" cy="306.69" r="6" fill="#964333"><title>dense</title></circle><text x="620" y="216" fill="#964333">dense · 4.202 ms · 0.3892</text>
+<circle cx="254.39" cy="201.23" r="6" fill="#007157"><title>adaptive</title></circle><text x="620" y="252" fill="#007157">adaptive · 5.001 ms · 0.4951</text>
+<circle cx="255.43" cy="194.41" r="6" fill="#007157"><title>fusion</title></circle><text x="620" y="288" fill="#007157">fusion · 5.067 ms · 0.5020</text>
+<circle cx="257.03" cy="257.27" r="6" fill="#964333"><title>rrf</title></circle><text x="620" y="324" fill="#964333">rrf · 5.170 ms · 0.4388</text>
+<circle cx="284.47" cy="219.65" r="6" fill="#964333"><title>ranker</title></circle><text x="620" y="360" fill="#964333">ranker · 7.297 ms · 0.4766</text>
+<circle cx="288.21" cy="228.40" r="6" fill="#964333"><title>xgboost</title></circle><text x="620" y="396" fill="#964333">xgboost · 7.647 ms · 0.4678</text>
+<circle cx="290.64" cy="194.89" r="6" fill="#964333"><title>catboost</title></circle><text x="620" y="432" fill="#964333">catboost · 7.885 ms · 0.5015</text>
+<circle cx="565.33" cy="124.84" r="6" fill="#007157"><title>cascade</title></circle><text x="620" y="468" fill="#007157">cascade · 248.164 ms · 0.5719</text>
+<polyline points="94.67,345.16 100.71,259.55 254.39,201.23 255.43,194.41 565.33,124.84" fill="none" stroke="#007157" stroke-width="1.5"/>
+</g></svg>

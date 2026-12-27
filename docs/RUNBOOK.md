@@ -25,7 +25,7 @@ Work in the SearchRank directory. Use Python 3.14 on Linux for the tested CPU lo
 | Local load | `make load PROFILE=fixture` | `.venv/bin/python -m searchrank load --profile fixture` |
 | Remove generated local profile and reports | `make clean-generated PROFILE=local` | `.venv/bin/python -m searchrank clean-generated --profile local` |
 
-Make exports the import path. For direct commands in fish, first run `set -gx PYTHONPATH (pwd)/src`. In Bash use `export PYTHONPATH="$PWD/src"`. The CLI defaults to local. Use `--profile fixture` only for synthetic examples. Streamlit defaults to fixture. For the real app run `make demo PROFILE=local`. Set `SEARCHRANK_CROSS=1` for the Streamlit cascade or pass `FLAGS="--cross 1"` to make api. A single process loads one engine. The API and Streamlit can run independently. Stop a server with Ctrl+C.
+Make exports the import path. For direct commands in fish, first run `set -gx PYTHONPATH (pwd)/src`. In Bash use `export PYTHONPATH="$PWD/src"`. The CLI defaults to local. Use `--profile fixture` only for synthetic examples. Streamlit defaults to fixture. For the real app run `make demo PROFILE=local`. Set `SEARCHRANK_CROSS=1` for the Streamlit cascade or pass `FLAGS="--cross 1"` to make api. A single process loads one engine. For one shared model, set `SEARCHRANK_API=http://127.0.0.1:8000` for the Streamlit process. See the [experiments guide](EXPERIMENTS.md) for optional services. Stop a server with Ctrl+C.
 
 ### Inputs and recovery
 
@@ -46,4 +46,4 @@ docker run --rm -p 127.0.0.1:8000:8000 \
   searchrank python -m searchrank serve --profile local --container
 ```
 
-[The optional notebook](../notebooks/kaggle.ipynb) imports project code. Use only inputs you are permitted to transfer. Provide preselected query/product rows for cross scoring, or the sorted product table for encoding. Output keys are product IDs or query/product pairs. On return call `searchrank.exchange.verified(job_path, output_path, kind)` and exhaust the iterator. It checks job digest, model revision, shard count and checksums, exact key order, finite values and shape before yielding each shard. It does not replace the live index automatically.
+[The optional notebook](../notebooks/kaggle.ipynb) imports project code. Use only inputs you are permitted to transfer. Provide preselected query/product rows for cross scoring, or the sorted product table for encoding. Output keys are product IDs or query/product pairs. On return call `searchrank.exchange.verified(job_path, output_path, kind)` and exhaust the iterator. It checks job digest, model revision, shard count and checksums, exact key order, finite values and shape before yielding each shard. Use the [import-results command](EXPERIMENTS.md#portable-inference) to validate all shards and activate them.

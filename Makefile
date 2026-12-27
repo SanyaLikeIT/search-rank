@@ -47,3 +47,37 @@ demo:
 
 api:
 	$(RUN) serve $(ARGS)
+
+.PHONY: verify-report demo-local setup-research research download-e5 gpu-check build-ann simulate elastic-index elastic-dev track migrate export-job import-results publish-report
+
+setup-research:
+	$(PY) -m pip install --only-binary=:all: -c requirements-cpu.lock -r requirements-research.lock
+	$(PY) -m pip check
+
+verify-report research download-e5 gpu-check build-ann simulate elastic-index elastic-dev track migrate export-job import-results publish-report:
+	$(RUN) $@ $(ARGS)
+
+demo-local:
+	$(RUN) demo-local --profile local --source $(SOURCE)
+	$(MAKE) demo PROFILE=local
+
+.PHONY: setup-gpu cuda-check
+setup-gpu:
+	$(PY) -m pip install --target .venv-gpu --no-deps --only-binary=:all: -r requirements-gpu.lock
+
+cuda-check:
+	PYTHONPATH=$(CURDIR)/.venv-gpu:$(PYTHONPATH) LD_LIBRARY_PATH=$(CURDIR)/.venv-gpu/nvidia/cu13/lib:$(CURDIR)/.venv-gpu/nvidia/cudnn/lib:$(LD_LIBRARY_PATH) $(RUN) gpu-check $(ARGS)
+
+STACK ?= search
+.PHONY: up stop diagnose resume services-test
+up:
+	docker compose --profile $(STACK) up -d --build --wait
+stop:
+	docker compose --profile $(STACK) stop
+diagnose:
+	docker compose --profile $(STACK) ps
+	docker compose --profile $(STACK) logs --tail 35
+resume:
+	docker compose --profile $(STACK) up -d --wait
+services-test:
+	LAB_INTEGRATIONS=$(INTEGRATIONS) $(PY) -m pytest -q tests/test_services.py

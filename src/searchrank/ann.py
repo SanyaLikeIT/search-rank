@@ -6,6 +6,7 @@ from pathlib import Path
 
 import faiss
 import numpy as np
+import psutil
 from sklearn.decomposition import PCA
 
 from .common import SEED, save
@@ -26,7 +27,7 @@ def overlap(found: np.ndarray, reference: np.ndarray) -> float:
     )
 
 
-def sweep(root: Path, limit: int = 400) -> list[dict]:
+def sweep(root: Path, limit: int = 400, legacy: bool = False) -> list[dict]:
     faiss.omp_set_num_threads(2)
     engine = Engine(root)
     if engine.encoder is None:
@@ -60,12 +61,17 @@ def sweep(root: Path, limit: int = 400) -> list[dict]:
             faiss.omp_set_num_threads(2)
             build_ms = elapsed(start)
             size = int(faiss.serialize_index(index).nbytes)
-            for ef in [32, 64, 128] if m else [0]:
+            for ef in ([32, 64, 128] if legacy else [100, 128, 256]) if m else [0]:
                 if m:
                     index.hnsw.efSearch = max(k, ef)
                 start = time.perf_counter()
                 _, found = index.search(queries, k)
                 search_ms = elapsed(start) / len(dev)
+                timings = []
+                for v in queries:
+                    t = time.perf_counter()
+                    index.search(v[None, :], k)
+                    timings.append(elapsed(t))
                 recall = aggregate(
                     [
                         retrieval(a.tolist(), g.labels, a.tolist())
@@ -75,6 +81,10 @@ def sweep(root: Path, limit: int = 400) -> list[dict]:
                 rows.append(
                     dict(
                         dim=dim,
+                        p50_ms=float(np.median(timings)),
+                        p95_ms=float(np.percentile(timings, 95)),
+                        rss_mib=psutil.Process().memory_info().rss / 2**20,
+                        catalog=engine.meta["catalog"],
                         M=m,
                         k=k,
                         metric="inner product",
@@ -93,7 +103,7 @@ def sweep(root: Path, limit: int = 400) -> list[dict]:
                         known_exact_recall=recall[f"known_recall{100}"],
                     )
                 )
-                save(root / "ann-dev.json", rows)
+                save(root / ("ann-legacy.json" if legacy else "ann-dev.json"), rows)
             del index
             gc.collect()
         del matrix

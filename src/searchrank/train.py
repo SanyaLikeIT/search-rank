@@ -8,11 +8,13 @@ import lightgbm as lgb
 import numpy as np
 import pyarrow.parquet as pq
 
+from . import trees
 from .common import SEED, atomic, checksum, read, save
 from .engine import Engine, Pool
 from .features import ATTR, NAMES, rank
 from .lexical import Index
 from .metrics import LABEL, aggregate, judged
+from .routing import fit_router, weight
 
 
 @dataclass
@@ -98,7 +100,7 @@ def evaluate_predictions(dev: list[Group], pred: np.ndarray) -> float:
     return aggregate(rows)["ndcg10"]
 
 
-def train(root: Path, stem: bool = False) -> dict:
+def train(root: Path, stem: bool = False, extra: bool = False) -> dict:
     engine = Engine(root, trained=False)
     fit, dev = groups(root, "fit"), groups(root, "dev")
     if not fit or not dev:
@@ -106,7 +108,10 @@ def train(root: Path, stem: bool = False) -> dict:
     lexical = tune_lexical(engine, dev, stem)
     pools = blocks(engine, dev)
     x_dev, y_dev, vgroup = matrix(dev, pools)
-    x, y, group = matrix(fit, blocks(engine, fit))
+    fit_pools = blocks(engine, fit)
+    router = fit_router(fit, fit_pools) if engine.encoder else None
+    x, y, group = matrix(fit, fit_pools)
+    del fit_pools
     baseline = {}
     for alpha in (0.25, 0.5, 0.75):
         runs = defaultdict(list)
@@ -166,8 +171,33 @@ def train(root: Path, stem: bool = False) -> dict:
         ablations["no_semantic"] = fit_one(*params, {"dense"})[0]
     with atomic(root / "ranker.txt") as tmp:
         model.save_model(str(tmp))
+    extras = {}
+    if extra:
+        for kind in ("xgboost", "catboost"):
+            scores = {}
+            best_extra = -1
+            for leaves in (7, 15):
+                for rate in (0.05, 0.1):
+                    candidate = trees.train_extra(
+                        kind, (x, y, group), (x_dev, y_dev, vgroup), leaves, rate
+                    )
+                    result = evaluate_predictions(dev, candidate.predict(x_dev))
+                    scores[f"{leaves}/{rate}"] = result
+                    if result > best_extra:
+                        best_extra = result
+                        extras[kind] = trees.store_model(root, kind, candidate)
+            extras[kind]["grid_dev"] = scores
+    if router:
+        router["dev_ndcg10"] = aggregate(
+            [
+                judged(rank(p.ids, p.simple(weight(router, g.query))["fusion"]), g.labels)
+                for g, p in zip(dev, pools, strict=True)
+            ]
+        )["ndcg10"]
     decision = dict(
-        key=engine.key,
+        key=engine.training_key,
+        router=router,
+        extras=extras,
         seed=SEED,
         params=engine.params,
         lexical_dev=lexical,

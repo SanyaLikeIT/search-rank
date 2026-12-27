@@ -10,17 +10,23 @@ from pathlib import Path
 
 import numpy as np
 
-from .common import CFG, SEED, atomic, digest, doctor, read, revision, save
+from .common import CFG, SEED, atomic, digest, doctor, read, save
 from .engine import Engine, Pool, elapsed
-from .features import NAMES, rank
+from .features import NAMES, fusion, rank
 from .metrics import aggregate, bootstrap, judged, retrieval
+from .routing import weight
 from .text import tokens
 from .train import Group, groups
+from .verify import evaluation_code, evidence
 
 
-def orders(engine: Engine, pool: Pool, catalog: bool) -> dict[str, list[int]]:
+def orders(engine: Engine, pool: Pool, catalog: bool, query: str = "") -> dict[str, list[int]]:
     scores = pool.simple(engine.params["alpha"])
     scores["ranker"] = engine.predict(pool.x)
+    for kind in engine.extras:
+        scores[kind] = engine.predict(pool.x, kind)
+    if engine.router:
+        scores["adaptive"] = fusion(pool.x[:, 0], pool.x[:, 2], weight(engine.router, query))
     result = {name: rank(pool.ids, v) for name, v in scores.items()}
     if catalog:
         result.update(pool.lists)
@@ -47,9 +53,9 @@ def compare(engine: Engine, queries: list[Group], primary: str, cross_ids: set[s
         text = group.query
         # The catalog pass has no access to the judged IDs or labels.
         pool = engine.pool(text)
-        b = orders(engine, pool, True)
+        b = orders(engine, pool, True, text)
         judged_pool = engine.pool(text, group.ids)
-        a = orders(engine, judged_pool, False)
+        a = orders(engine, judged_pool, False, text)
         if group.qid in cross_ids:
             a["cascade"] = engine.rerank(text, a["ranker"])[0]
             b["cascade"] = engine.rerank(text, b["ranker"])[0]
@@ -130,8 +136,9 @@ def pareto(path: Path, quality: dict, latency: dict) -> None:
     floor = max(0, min(p[1] for p in points) - 0.035)
     top = min(1, max(p[1] for p in points) + 0.035)
     count = next(iter(quality.values()))["queries"]
+    height = max(465, 100 + 36 * len(points))
     lines = [
-        '<svg xmlns="http://www.w3.org/2000/svg" width="930" height="465" viewBox="0 0 930 465">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="930" height="{height}" viewBox="0 0 930 {height}">',
         "<title>Known Exact recall at ten by median search latency</title>",
         '<rect width="100%" height="100%" fill="#f3f6f7"/>',
         '<g font-family="sans-serif" font-size="15" fill="#16293a">',
@@ -197,6 +204,7 @@ def benchmark(root: Path, part: str = "test", samples: int = 40, cross_count: in
     wins = [p for p in reversed(valid) if p["delta"] > 0]
     losses = [p for p in valid if p["delta"] < 0]
     save(folder / "per_query.json", pairs)
+    save(folder / "paired.json", evidence(pairs))
     save(folder / "examples.json", dict(wins=wins[:5], losses=losses[:5]))
     pareto(folder / "pareto.svg", sub_b or b, latency)
     metrics = dict(
@@ -217,11 +225,17 @@ def benchmark(root: Path, part: str = "test", samples: int = 40, cross_count: in
                 "pyarrow",
                 "lightgbm",
                 "scikit-learn",
+                *(["catboost", "xgboost-cpu"] if engine.extras else []),
                 *(["onnxruntime", "tokenizers"] if engine.encoder or engine.cross else []),
             )
         },
         hardware=hardware,
-        code=revision("benchmark", "engine", "features", "train", "metrics"),
+        code=evaluation_code(),
+        fingerprint=engine.key,
+        paired_hash=digest(evidence(pairs)),
+        cross_count=len(cross_ids),
+        data_key=engine.meta["key"],
+        evaluation="repeat" if part == "test" else "development",
         judged=a,
         retrieval=b,
         cascade_judged=sub_a,
@@ -242,5 +256,8 @@ def benchmark(root: Path, part: str = "test", samples: int = 40, cross_count: in
         elapsed_s=time.perf_counter() - start,
     )
     save(folder / "metrics.json", metrics)
-    save(root / "latest.json", dict(run=run, key=engine.key))
+    save(
+        root / "latest.json",
+        dict(run=run, key=engine.key, cross_count=len(cross_ids), part=part, queries=len(queries)),
+    )
     return metrics

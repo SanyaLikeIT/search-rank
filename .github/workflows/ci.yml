@@ -19,3 +19,5 @@ jobs:
       - run: make lint
       - run: make test
       - run: make smoke
+      - run: make verify-report FLAGS="--report reports/repeat/metrics.json"
+      - run: docker compose --profile '*' config --quiet

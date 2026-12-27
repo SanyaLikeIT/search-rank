@@ -1,0 +1,24 @@
+[
+  {
+    "provider": "CUDAExecutionProvider",
+    "before_mib": 38,
+    "available": [
+      "TensorrtExecutionProvider",
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "after_mib": 290,
+    "max_error": 7.078051567077637e-08
+  },
+  {
+    "provider": "CUDAExecutionProvider",
+    "before_mib": 144,
+    "available": [
+      "TensorrtExecutionProvider",
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "after_mib": 290,
+    "max_error": 1.817941665649414e-06
+  }
+]

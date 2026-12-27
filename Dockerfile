@@ -1,8 +1,8 @@
 FROM python:3.14-slim
 WORKDIR /lab
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && apt-get clean && rm -rf /var/lib/apt/lists/*
-COPY requirements-cpu.lock .
-RUN python -m pip install --no-cache-dir --only-binary=:all: -r requirements-cpu.lock
+COPY requirements-cpu.lock requirements-research.lock ./
+RUN python -m pip install --no-cache-dir --only-binary=:all: -r requirements-cpu.lock -r requirements-research.lock
 COPY configs/ configs/
 COPY src/ src/
 COPY app/ app/

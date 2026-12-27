@@ -2,9 +2,9 @@
 
 When does a more expensive search method improve the first ten products? SearchRank runs CPU experiments on English Amazon ESCI Task 1. It separates sorting a fixed list of judged products from finding candidates in a catalog of 56,155 items.
 
-**Local result.** On 500 held-out queries, LambdaMART improved judged nDCG@10 by **0.0182** over dev-selected score fusion. Warm catalog search took **7.26 ms** at the median versus **4.90 ms** for fusion. Numeric queries benefited most. For short queries, the observed average fell and the interval includes zero.
+**Repeat evaluation.** On the same 500 official test queries used in the original experiment, LambdaMART improved judged nDCG@10 by **0.0182** over dev-selected score fusion. Warm catalog search took **7.30 ms** at the median versus **5.07 ms** for fusion. Numeric queries benefited most. For short queries, the observed average fell and the interval includes zero.
 
-[Russian defense guide](DEFENSE.md) · [Data card](DATA_CARD.md) · [Runbook](docs/RUNBOOK.md) · [Results and failure analysis](reports/RESULTS.md)
+[Russian defense guide](DEFENSE.md) · [Data card](DATA_CARD.md) · [Runbook](docs/RUNBOOK.md) · [Repeat evaluation and service guide](docs/EXPERIMENTS.md) · [Historical results and failure analysis](reports/RESULTS.md)
 
 ## Try it in three commands
 
@@ -24,11 +24,15 @@ Open [localhost:8501](http://127.0.0.1:8501). The default demo uses 80 invented 
 
 ```sh
 make doctor
+make setup-research
 make download
 make models
-make reproduce
-make demo PROFILE=local
+make reproduce FLAGS=--research
+make verify-report
+env SEARCHRANK_CROSS=1 make demo-local
 ```
+
+For a shared engine, start `make api FLAGS="--cross 1"` and run `env SEARCHRANK_API=http://127.0.0.1:8000 make demo PROFILE=local` in a second terminal. The historical viewer works without local models. Match the cascade setting to the run to see its metrics in Benchmark. The optional full profile uses `make full FLAGS=--research` and `env SEARCHRANK_CROSS=1 make demo PROFILE=full`. It covers all eligible US groups and costs considerably more than the sampled local profile.
 
 The two download commands fetch pinned inputs and frozen models. Skip the first download and pass `INPUT=/path/to/files` to reproduce for local Parquet. The [runbook](docs/RUNBOOK.md) covers fish commands, resuming, lexical-only runs, an optional [Kaggle notebook](notebooks/kaggle.ipynb), Docker volumes and the full profile. The [data card](DATA_CARD.md) explains distribution conditions and the opt-in tasksource fallback.
 
@@ -59,20 +63,23 @@ flowchart LR
 | BM25 | 0.6941 | 0.7585 | 0.4792 |
 | MiniLM | 0.7041 | 0.7603 | 0.4822 |
 | Score fusion | 0.7120 | 0.7720 | 0.4870 |
+| Adaptive fusion | 0.7151 | 0.7840 | 0.4888 |
+| XGBoost | 0.7235 | 0.7804 | 0.4932 |
+| CatBoost | 0.7266 | 0.7814 | 0.4940 |
 | LambdaMART | **0.7301** | **0.7890** | **0.4958** |
 
 ### Track B · search the entire sampled catalog
 
 | Method | Known Exact recall@10 | Recall@100 | Unjudged share@10 | Warm p50, ms |
 | --- | ---: | ---: | ---: | ---: |
-| BM25 | 0.4107 | 0.7216 | 0.4383 | 0.51 |
-| MiniLM | 0.3888 | 0.7408 | 0.4900 | 4.11 |
-| Score fusion | 0.4427 | **0.7967** | 0.4258 | 4.90 |
-| LambdaMART | **0.4515** | 0.7878 | 0.4568 | 7.26 |
+| BM25 | 0.4107 | 0.7216 | 0.4383 | 0.73 |
+| MiniLM | 0.3888 | 0.7408 | 0.4900 | 4.20 |
+| Score fusion | 0.4427 | 0.7967 | 0.4258 | 5.07 |
+| LambdaMART | 0.4515 | 0.7878 | 0.4568 | 7.30 |
 
 Quality uses all 500 test queries. Latencies come from 40 warm searches on 20 fixed queries. The catalog is drawn from judged pools. Unjudged products have unknown relevance. Ranker gains on the judged list can shrink or reverse when the candidate distribution changes. No conversion effect can be inferred.
 
-[Run metrics](reports/local-test.json) · [Split audit](reports/local-manifest.json) · [ANN sweep](reports/ann-dev.json) · [Matched-subset Pareto chart](reports/pareto.svg)
+[Run metrics](reports/repeat/metrics.json) · [Split audit](reports/repeat/manifest.json) · [ANN sweep](reports/repeat/ann-dev.json) · [Matched-subset Pareto chart](reports/repeat/pareto.svg)
 
 ## Three-minute walkthrough
 
@@ -91,7 +98,7 @@ curl -s http://127.0.0.1:8000/explain -H 'Content-Type: application/json' -d '{"
 
 ## Decision log
 
-- **Exact vectors for serving.** A contiguous 384-D matrix fits this local profile. FAISS HNSW is a separate dev experiment with a measurable loss in neighbor overlap.
+- **Exact vectors for serving.** A contiguous 384-D matrix fits this local profile. FAISS Flat and HNSW are optional candidate selectors. The engine rescores the union with the original vectors.
 - **Two estimands.** Reranking every judged product exposes ranking changes. Whole-catalog retrieval exposes omissions and incomplete judgments.
 - **Fixed weights before test.** The dev winner was 25% query-normalized BM25 and 75% normalized MiniLM. Compare learned features to that strong baseline.
 - **Optional cascade.** The cross-encoder raised subset quality but added roughly 240 ms of median cross scoring. It stays opt-in.
@@ -99,4 +106,4 @@ curl -s http://127.0.0.1:8000/explain -H 'Content-Type: application/json' -d '{"
 ## Evidence for a CV
 
 - Built and validated a reproducible CPU product-search benchmark with [601,354 audited English judgments](reports/local-manifest.json), grouped splits and two evaluation tracks.
-- Trained a LambdaMART reranker that raised [held-out nDCG@10 from 0.7120 to 0.7301](reports/local-test.json) on 500 sampled queries, with a paired bootstrap interval of +0.0080 to +0.0288 for the difference.
+- Trained a LambdaMART reranker that raised [repeat-test nDCG@10 from 0.7120 to 0.7301](reports/repeat/metrics.json) on 500 sampled queries, with a paired bootstrap interval of +0.0080 to +0.0288 for the difference.

@@ -7,3 +7,4 @@
 !configs/
 !configs/lab.json
 !requirements-cpu.lock
+!requirements-research.lock

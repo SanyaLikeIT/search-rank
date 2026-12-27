@@ -1,0 +1,16 @@
+catboost==1.2.10
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.69.1
+graphviz==0.21
+kiwisolver==1.5.1
+lemminflect==0.2.4
+matplotlib==3.11.2
+plotly==7.3.0
+prometheus_client==0.27.0
+psycopg==3.3.11
+psycopg-binary==3.3.11
+pyparsing==3.3.4
+redis==8.2.1
+six==1.17.0
+xgboost-cpu==3.5.0

@@ -19,3 +19,4 @@ artifacts/
 *.log
 build/
 dist/
+!.env.example
