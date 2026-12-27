@@ -125,3 +125,35 @@ def test_retrieval_unknown_and_omission():
         assert result["known_recall100"] == 0 and result["union_coverage"] == 0
         assert result["unjudged10"] == 0.5 and result["union_oracle_ndcg10"] < 1
     assert retrieval([], {2: "C"}, [])["known_recall10"] is None
+
+
+def test_third_party_shard_contract(tmp_path):
+    from searchrank.common import CFG, checksum, save
+
+    files = {}
+    for part, n in [("train", 11), ("test", 4)]:
+        for i in range(n):
+            name = f"{part}-{i}.parquet"
+            row = dict(
+                query_id=part + str(i),
+                query=part + " query " + str(i),
+                product_id="shared",
+                product_locale="us",
+                small_version=1,
+                esci_label="Substitute",
+                product_title="same item",
+                product_brand="",
+                product_color="",
+                product_bullet_point="",
+            )
+            pq.write_table(pa.Table.from_pylist([row]), tmp_path / name)
+            files[name] = checksum(tmp_path / name)
+    save(tmp_path / "shards.json", dict(revision=CFG["tasksource"], files=files))
+    result = prepare(tmp_path, tmp_path / "output", "local", "tasksource")
+    assert result["count"] == 1
+    assert result["stats"]["before"] == {"train": [11, 11], "test": [4, 4]}
+    assert result["stats"]["labels"] == {"S": 15}
+    assert result["stats"]["selected"]["test"] == 4
+    (tmp_path / "test-1.parquet").write_bytes((tmp_path / "train-1.parquet").read_bytes())
+    with pytest.raises(ValueError, match="shard mismatch"):
+        prepare(tmp_path, tmp_path / "output", "local", "tasksource")

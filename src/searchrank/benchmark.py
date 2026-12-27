@@ -1,6 +1,7 @@
 """Separate full judged scoring from unconstrained candidate generation."""
 
 import importlib.metadata
+import math
 import resource
 import time
 from collections import defaultdict
@@ -124,27 +125,42 @@ def pareto(path: Path, quality: dict, latency: dict) -> None:
     )
     if not points:
         return
+    low = math.log10(max(points[0][0], 1e-6)) - 0.08
+    high = math.log10(max(points[-1][0], 1e-6)) + 0.08
+    floor = max(0, min(p[1] for p in points) - 0.035)
+    top = min(1, max(p[1] for p in points) + 0.035)
+    count = next(iter(quality.values()))["queries"]
     lines = [
-        '<svg xmlns="http://www.w3.org/2000/svg" width="850" height="440" viewBox="0 0 850 440">',
+        '<svg xmlns="http://www.w3.org/2000/svg" width="930" height="465" viewBox="0 0 930 465">',
+        "<title>Known Exact recall at ten by median search latency</title>",
         '<rect width="100%" height="100%" fill="#f3f6f7"/>',
         '<g font-family="sans-serif" font-size="15" fill="#16293a">',
-        '<text x="50" y="30">Known Exact recall @10 vs warm search p50 (ms) · green = Pareto frontier</text>',
-        '<path d="M75 60 V365 H545" stroke="#718494" fill="none"/>',
+        '<text x="35" y="34" font-size="21" font-weight="bold">Known Exact recall @10</text>',
+        f'<text x="35" y="60">Catalog retrieval · {count} queries · frontier in green</text>',
+        '<text x="252" y="440">Warm p50 in ms · log scale</text>',
     ]
-    xmax = max(x for x, _, _ in points) or 1
     for j in range(6):
+        x, y = 80 + j * 100, 380 - j * 58
+        ms = 10 ** (low + (high - low) * j / 5)
         lines.append(
-            f'<text x="30" y="{370 - j * 60}">{j / 5:.1f}</text><text x="{69 + j * 90}" y="390">{xmax * j / 5:.1f}</text>'
+            f'<path d="M80 {y} H580 M{x} 90 V380" stroke="#d7dee2"/>'
+            f'<text x="24" y="{y + 5}">{floor + (top - floor) * j / 5:.3f}</text>'
+            f'<text text-anchor="middle" x="{x}" y="407">{ms:.2f}</text>'
         )
+    frontier = []
     for i, (ms, score, name) in enumerate(points):
-        color = (
-            "#008568"
-            if not any(x <= ms and y >= score and (x < ms or y > score) for x, y, _ in points)
-            else "#b05644"
-        )
+        x = 80 + 500 * (math.log10(max(ms, 1e-6)) - low) / (high - low)
+        y = 380 - 290 * (score - floor) / (top - floor)
+        efficient = not any(a <= ms and b >= score and (a < ms or b > score) for a, b, _ in points)
+        if efficient:
+            frontier.append(f"{x:.2f},{y:.2f}")
+        color = "#007157" if efficient else "#964333"
         lines.append(
-            f'<circle cx="{75 + 450 * ms / xmax}" cy="{365 - 300 * score}" r="6" fill="{color}"/><text x="565" y="{80 + 34 * i}" fill="{color}">{name} · {ms:.2f} ms · {score:.4f}</text>'
+            f'<circle cx="{x:.2f}" cy="{y:.2f}" r="6" fill="{color}"><title>{name}</title></circle>'
+            f'<text x="620" y="{108 + 36 * i}" fill="{color}">{name} · {ms:.3f} ms · {score:.4f}</text>'
         )
+    line = " ".join(frontier)
+    lines.append(f'<polyline points="{line}" fill="none" stroke="#007157" stroke-width="1.5"/>')
     lines.append("</g></svg>")
     with atomic(path) as tmp:
         tmp.write_text("\n".join(lines))
